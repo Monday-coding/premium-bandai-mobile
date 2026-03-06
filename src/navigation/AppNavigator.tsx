@@ -5,6 +5,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { HomeScreen } from '../screens/HomeScreen';
 import { CartScreen } from '../screens/CartScreen';
 import { TaskListScreen } from '../screens/TaskListScreen';
+import { AccountManagementScreen } from '../screens/AccountManagementScreen';
 import { useApp } from '../AppContext';
 import { MaterialIcons } from 'react-native-vector-icons/MaterialIcons';
 
@@ -12,7 +13,7 @@ const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
 
 function MainTabs() {
-  const { getTotalItems, getPendingTasks, getRunningTasks } = useApp();
+  const { getAllAccounts, getUnreadCount } = useApp();
 
   return (
     <Tab.Navigator
@@ -40,9 +41,29 @@ function MainTabs() {
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons name="schedule" color={color} size={size} />
           ),
-          tabBarBadge: getPendingTasks().length > 0 || getRunningTasks().length > 0 
-            ? getPendingTasks().length + getRunningTasks().length 
-            : undefined,
+          tabBarBadge: getAllAccounts().filter(acc => acc.isLoggedIn).length > 0 ? 1 : undefined,
+        }}
+      />
+      <Tab.Screen
+        name="Accounts"
+        component={AccountManagementScreen}
+        options={{
+          tabBarLabel: '帳號',
+          tabBarIcon: ({ color, size }) => (
+            <MaterialIcons name="account-circle" color={color} size={size} />
+          ),
+          tabBarBadge: getAllAccounts().length > 0 ? getAllAccounts().length : undefined,
+        }}
+      />
+      <Tab.Screen
+        name="Notifications"
+        component={HomeScreen}
+        options={{
+          tabBarLabel: '通知',
+          tabBarIcon: ({ color, size }) => (
+            <MaterialIcons name="notifications" color={color" size={size} />
+          ),
+          tabBarBadge: getUnreadCount() > 0 ? getUnreadCount() : undefined,
         }}
       />
       <Tab.Screen
@@ -53,7 +74,7 @@ function MainTabs() {
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons name="shopping-cart" color={color} size={size} />
           ),
-          tabBarBadge: getTotalItems() > 0 ? getTotalItems() : undefined,
+          tabBarBadge: getAllAccounts().filter(acc => acc.isLoggedIn).length > 0 ? 1 : undefined,
         }}
       />
     </Tab.Navigator>

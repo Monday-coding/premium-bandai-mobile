@@ -1,6 +1,11 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAccountManager } from './services/AccountManager';
 import { useTaskScheduler } from './services/TaskScheduler';
+import { useNotificationService } from './services/NotificationService';
+import { usePerformanceMonitor } from './services/PerformanceMonitor';
+import { useCacheOptimizer } from './services/CacheOptimizer';
+import { useThemeManager } from './services/ThemeManager';
 
 interface Product {
   id: string;
@@ -18,6 +23,7 @@ interface CartItem {
   price: number;
   quantity: number;
   addedAt: string;
+  accountId: string;
 }
 
 interface ScheduledTask {
@@ -28,24 +34,104 @@ interface ScheduledTask {
   status: 'pending' | 'running' | 'completed' | 'failed';
   retryCount: number;
   maxRetries: number;
+  accountId: string;
+}
+
+interface Account {
+  id: string;
+  username: string;
+  password: string;
+  isLoggedIn: boolean;
+  lastLogin: string | null;
+}
+
+interface Notification {
+  id: string;
+  title: string;
+  message: string;
+  type: 'success' | 'error' | 'info';
+  timestamp: Date;
+}
+
+interface PerformanceMetrics {
+  appLoadTime: number;
+  webViewLoadTime: number;
+  taskExecutionTime: number;
+  memoryUsage: number;
+  cpuUsage: number;
+  networkRequests: number;
+  cacheHitRate: number;
+}
+
+interface PerformanceData {
+  timestamp: Date;
+  metrics: PerformanceMetrics;
+}
+
+interface CacheItem {
+  key: string;
+  value: any;
+  timestamp: Date;
+  ttl: number;
+}
+
+interface Theme {
+  name: string;
+  colors: {
+    primary: string;
+    secondary: string;
+    background: string;
+    text: string;
+    accent: string;
+  };
 }
 
 interface AppContextType {
   products: Product[];
   cart: CartItem[];
+  accounts: Account[];
+  currentAccount: Account | null;
   selectedProduct: Product | null;
   scheduledTasks: ScheduledTask[];
-  addToCart: (product: Product) => Promise<void>;
+  notifications: Notification[];
+  performanceData: PerformanceData[];
+  cacheStats: any;
+  currentTheme: Theme | null;
+  themes: Theme[];
+  addToCart: (product: Product, accountId: string) => Promise<void>;
   removeFromCart: (itemId: string) => Promise<void>;
   clearCart: () => Promise<void>;
   selectProduct: (product: Product) => void;
   getTotalItems: () => number;
   getTotalPrice: () => number;
-  createScheduledTask: (productId: string, scheduledTime: Date, name: string) => ScheduledTask;
+  createScheduledTask: (productId: string, scheduledTime: Date, name: string, accountId: string) => ScheduledTask;
   getPendingTasks: () => ScheduledTask[];
   getRunningTasks: () => ScheduledTask[];
   cancelTask: (taskId: string) => void;
   onTaskComplete: (taskId: string, success: boolean) => void;
+  addAccount: (username: string, password: string) => Promise<Account>;
+  loginAccount: (accountId: string) => Promise<void>;
+  logoutAccount: (accountId: string) => Promise<void>;
+  deleteAccount: (accountId: string) => Promise<void>;
+  getCurrentAccount: () => Account | null;
+  getAllAccounts: () => Account[];
+  accountExists: (username: string) => boolean;
+  showNotification: (title: string, message: string, type: 'success' | 'error' | 'info') => void;
+  getNotifications: () => Notification[];
+  clearNotifications: () => void;
+  getUnreadCount: () => number;
+  recordAppLoadTime: (loadTime: number) => void;
+  getPerformanceReport: () => any;
+  clearPerformanceData: () => void;
+  setCacheItem: (key: string, value: any, ttl: number) => void;
+  getCacheItem: (key: string) => any;
+  clearAllCache: () => void;
+  getCacheStats: () => any;
+  switchTheme: (themeName: string) => void;
+  addCustomTheme: (theme: Theme) => void;
+  deleteTheme: (themeName: string) => void;
+  getCurrentTheme: () => Theme | null;
+  getAllThemes: () => Theme[];
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -82,6 +168,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [scheduledTasks, setScheduledTasks] = useState<ScheduledTask[]>([]);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [performanceData, setPerformanceData] = useState<PerformanceData[]>([]);
+  const [cacheStats, setCacheStats] = useState<any>({});
+  const [currentTheme, setCurrentTheme] = useState<Theme | null>(null);
+  const [themes, setThemes] = useState<Theme[]>([]);
+  
+  const accountManager = useAccountManager({
+    onAccountLogin: () => {},
+    onAccountLogout: () => {}
+  });
+  
   const taskScheduler = useTaskScheduler({
     onTaskComplete: (taskId, success) => {
       setScheduledTasks(prev => 
@@ -91,10 +188,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
     }
   });
+  
+  const notificationService = useNotificationService({
+    onNotification: (notification) => {
+      setNotifications(prev => [...prev, notification]);
+    }
+  });
+  
+  const performanceMonitor = usePerformanceMonitor({
+    onPerformanceUpdate: (data) => {
+      setPerformanceData(prev => [...prev, data]);
+    }
+  });
+  
+  const cacheOptimizer = useCacheOptimizer({
+    onCacheUpdate: (size) => {
+      setCacheStats(cacheOptimizer.getCacheStats());
+    }
+  });
+  
+  const themeManager = useThemeManager({
+    onThemeChange: (theme) => {
+      setCurrentTheme(theme);
+    }
+  });
 
   useEffect(() => {
     loadCart();
     loadScheduledTasks();
+    loadNotifications();
+    loadPerformanceData();
+    loadCache();
+    loadThemes();
   }, []);
 
   const loadCart = async () => {
@@ -123,14 +248,70 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const addToCart = async (product: Product) => {
+  const loadNotifications = async () => {
+    try {
+      const storedNotifications = await AsyncStorage.getItem('premium_bandai_notifications');
+      if (storedNotifications) {
+        const notificationsData = JSON.parse(storedNotifications);
+        setNotifications(notificationsData.map((notif: any) => ({
+          ...notif,
+          timestamp: new Date(notif.timestamp)
+        })));
+      }
+    } catch (error) {
+      console.error('加載通知失敗:', error);
+    }
+  };
+
+  const loadPerformanceData = async () => {
+    try {
+      const storedData = await AsyncStorage.getItem('premium_bandai_performance');
+      if (storedData) {
+        const data = JSON.parse(storedData);
+        setPerformanceData(data.map((item: any) => ({
+          ...item,
+          timestamp: new Date(item.timestamp)
+        })));
+      }
+    } catch (error) {
+      console.error('加載性能數據失敗:', error);
+    }
+  };
+
+  const loadCache = async () => {
+    try {
+      const storedCache = await AsyncStorage.getItem('premium_bandai_cache');
+      if (storedCache) {
+        const cacheData = JSON.parse(storedCache);
+        setCacheStats(performanceMonitor.getCacheStats());
+      }
+    } catch (error) {
+      console.error('加載緩存失敗:', error);
+    }
+  };
+
+  const loadThemes = async () => {
+    try {
+      const storedThemes = await AsyncStorage.getItem('premium_bandai_themes');
+      if (storedThemes) {
+        const themesData = JSON.parse(storedThemes);
+        setThemes(themesData);
+        setCurrentTheme(themesData[0] || null);
+      }
+    } catch (error) {
+      console.error('加載主題失敗:', error);
+    }
+  };
+
+  const addToCart = async (product: Product, accountId: string) => {
     const cartItem: CartItem = {
       id: Date.now().toString(),
       product_id: product.id,
       name: product.name,
       price: product.price,
       quantity: 1,
-      addedAt: new Date().toISOString()
+      addedAt: new Date().toISOString(),
+      accountId
     };
 
     const newCart = [...cart, cartItem];
@@ -167,7 +348,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSelectedProduct(product);
   };
 
-  const createScheduledTask = (productId: string, scheduledTime: Date, name: string) => {
+  const createScheduledTask = (productId: string, scheduledTime: Date, name: string, accountId: string) => {
     const task: ScheduledTask = {
       id: Date.now().toString(),
       product_id: productId,
@@ -175,7 +356,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       scheduledTime,
       status: 'pending',
       retryCount: 0,
-      maxRetries: 10
+      maxRetries: 10,
+      accountId
     };
 
     const newTasks = [...scheduledTasks, task];
@@ -201,36 +383,119 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const getPendingTasks = () => {
-    return scheduledTasks.filter(task => task.status === 'pending');
+  const showNotification = (title: string, message: string, type: 'success' | 'error' | 'info') => {
+    notificationService.showNotification(title, message, type);
   };
 
-  const getRunningTasks = () => {
-    return scheduledTasks.filter(task => task.status === 'running');
+  const getNotifications = () => {
+    return notifications;
   };
 
-  const getTotalItems = () => cart.length;
+  const clearNotifications = () => {
+    notificationService.clearAllNotifications();
+    setNotifications([]);
+  };
 
-  const getTotalPrice = () => {
-    return cart.reduce((total, item) => total + item.price, 0);
+  const getUnreadCount = () => {
+    return notifications.length;
+  };
+
+  const recordAppLoadTime = (loadTime: number) => {
+    performanceMonitor.recordAppLoadTime(loadTime);
+  };
+
+  const getPerformanceReport = () => {
+    return performanceMonitor.getPerformanceReport();
+  };
+
+  const clearPerformanceData = () => {
+    performanceMonitor.clearPerformanceData();
+  };
+
+  const setCacheItem = (key: string, value: any, ttl: number) => {
+    cacheOptimizer.setCacheItem(key, value, ttl);
+  };
+
+  const getCacheItem = (key: string) => {
+    return cacheOptimizer.getCacheItem(key);
+  };
+
+  const clearAllCache = () => {
+    cacheOptimizer.clearAllCache();
+  };
+
+  const getCacheStats = () => {
+    return cacheOptimizer.getCacheStats();
+  };
+
+  const switchTheme = (themeName: string) => {
+    themeManager.switchTheme(themeName);
+  };
+
+  const addCustomTheme = (theme: Theme) => {
+    themeManager.addCustomTheme(theme);
+  };
+
+  const deleteTheme = (themeName: string) => {
+    themeManager.deleteTheme(themeName);
+  };
+
+  const getCurrentTheme = () => {
+    return themeManager.getCurrentTheme();
+  };
+
+  const getAllThemes = () => {
+    return themeManager.getAllThemes();
   };
 
   const value: AppContextType = {
     products,
     cart,
+    accounts: accountManager.accounts,
+    currentAccount: accountManager.currentAccount ? accountManager.getCurrentAccount() : null,
     selectedProduct,
     scheduledTasks,
+    notifications,
+    performanceData,
+    cacheStats,
+    currentTheme,
+    themes,
     addToCart,
     removeFromCart,
     clearCart,
     selectProduct,
-    getTotalItems,
-    getTotalPrice,
+    getTotalItems: () => cart.length,
+    getTotalPrice: () => {
+      return cart.reduce((total, item) => total + item.price, 0);
+    },
     createScheduledTask,
-    getPendingTasks,
-    getRunningTasks,
+    getPendingTasks: () => scheduledTasks.filter(task => task.status === 'pending'),
+    getRunningTasks: () => scheduledTasks.filter(task => task.status === 'running'),
     cancelTask,
-    onTaskComplete: taskScheduler.onTaskComplete
+    onTaskComplete: taskScheduler.onTaskComplete,
+    addAccount: accountManager.addAccount,
+    loginAccount: accountManager.loginAccount,
+    logoutAccount: accountManager.logoutAccount,
+    deleteAccount: accountManager.deleteAccount,
+    getCurrentAccount: accountManager.getCurrentAccount,
+    getAllAccounts: accountManager.getAllAccounts,
+    accountExists: accountManager.accountExists,
+    showNotification,
+    getNotifications,
+    clearNotifications,
+    getUnreadCount,
+    recordAppLoadTime,
+    getPerformanceReport,
+    clearPerformanceData,
+    setCacheItem,
+    getCacheItem,
+    clearAllCache,
+    getCacheStats,
+    switchTheme,
+    addCustomTheme,
+    deleteTheme,
+    getCurrentTheme,
+    getAllThemes
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
