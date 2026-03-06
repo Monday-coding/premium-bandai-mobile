@@ -6,6 +6,7 @@ import { useNotificationService } from './services/NotificationService';
 import { usePerformanceMonitor } from './services/PerformanceMonitor';
 import { useCacheOptimizer } from './services/CacheOptimizer';
 import { useThemeManager } from './services/ThemeManager';
+import { useUserAgentManager } from './services/UserAgentManager';
 
 interface Product {
   id: string;
@@ -86,6 +87,13 @@ interface Theme {
   };
 }
 
+interface UserAgent {
+  id: string;
+  userAgent: string;
+  description: string;
+  isDefault: boolean;
+}
+
 interface AppContextType {
   products: Product[];
   cart: CartItem[];
@@ -98,6 +106,8 @@ interface AppContextType {
   cacheStats: any;
   currentTheme: Theme | null;
   themes: Theme[];
+  userAgents: UserAgent[];
+  currentAgent: string;
   addToCart: (product: Product, accountId: string) => Promise<void>;
   removeFromCart: (itemId: string) => Promise<void>;
   clearCart: () => Promise<void>;
@@ -132,6 +142,10 @@ interface AppContextType {
   deleteTheme: (themeName: string) => void;
   getCurrentTheme: () => Theme | null;
   getAllThemes: () => Theme[];
+  switchUserAgent: (userAgent: string) => void;
+  addCustomUserAgent: (userAgent: string, description: string) => void;
+  getCurrentUserAgent: () => string;
+  getAllUserAgents: () => UserAgent[];
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -173,6 +187,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [cacheStats, setCacheStats] = useState<any>({});
   const [currentTheme, setCurrentTheme] = useState<Theme | null>(null);
   const [themes, setThemes] = useState<Theme[]>([]);
+  const [userAgents, setUserAgents] = useState<UserAgent[]>([]);
+  const [currentAgent, setCurrentAgent] = useState<string>('');
   
   const accountManager = useAccountManager({
     onAccountLogin: () => {},
@@ -212,6 +228,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCurrentTheme(theme);
     }
   });
+  
+  const userAgentManager = useUserAgentManager({
+    onUserAgentChange: (userAgent) => {
+      setCurrentAgent(userAgent);
+    }
+  });
 
   useEffect(() => {
     loadCart();
@@ -220,6 +242,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     loadPerformanceData();
     loadCache();
     loadThemes();
+    loadUserAgents();
   }, []);
 
   const loadCart = async () => {
@@ -300,6 +323,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     } catch (error) {
       console.error('加載主題失敗:', error);
+    }
+  };
+
+  const loadUserAgents = async () => {
+    try {
+      const storedAgents = await AsyncStorage.getItem('premium_bandai_useragents');
+      if (storedAgents) {
+        const agentsData = JSON.parse(storedAgents);
+        setUserAgents(agentsData);
+        const defaultAgent = agentsData.find((agent: any) => agent.isDefault);
+        if (defaultAgent) {
+          setCurrentAgent(defaultAgent.userAgent);
+        }
+      }
+    } catch (error) {
+      console.error('加載 User Agent 失敗:', error);
     }
   };
 
@@ -448,6 +487,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return themeManager.getAllThemes();
   };
 
+  const switchUserAgent = (userAgent: string) => {
+    userAgentManager.switchUserAgent(userAgent);
+  };
+
+  const addCustomUserAgent = (userAgent: string, description: string) => {
+    userAgentManager.addCustomUserAgent(userAgent, description);
+  };
+
+  const getCurrentUserAgent = () => {
+    return userAgentManager.getCurrentUserAgent();
+  };
+
+  const getAllUserAgents = () => {
+    return userAgentManager.getAllUserAgents();
+  };
+
   const value: AppContextType = {
     products,
     cart,
@@ -460,6 +515,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     cacheStats,
     currentTheme,
     themes,
+    userAgents,
+    currentAgent,
     addToCart,
     removeFromCart,
     clearCart,
@@ -495,7 +552,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addCustomTheme,
     deleteTheme,
     getCurrentTheme,
-    getAllThemes
+    getAllThemes,
+    switchUserAgent,
+    addCustomUserAgent,
+    getCurrentUserAgent,
+    getAllUserAgents
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

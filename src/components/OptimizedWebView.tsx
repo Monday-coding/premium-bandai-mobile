@@ -2,8 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { WebView } from 'react-native-webview';
 import { usePerformanceMonitor } from '../services/PerformanceMonitor';
 import { useCacheOptimizer } from '../services/CacheOptimizer';
-import { StyleSheet, View, ActivityIndicator, Text } from 'react-native';
+import { useUserAgentManager } from '../services/UserAgentManager';
 import { useApp } from '../AppContext';
+import { StyleSheet, View, ActivityIndicator, Text } from 'react-native';
+import { MaterialIcons } from 'react-native-vector-icons/MaterialIcons';
 
 interface OptimizedWebViewProps {
   url: string;
@@ -23,7 +25,11 @@ export const OptimizedWebView: React.FC<OptimizedWebViewProps> = ({ url, onProdu
   const { setCacheItem, getCacheItem } = useCacheOptimizer({
     onCacheUpdate: () => {}
   });
-
+  
+  const { getCurrentUserAgent, getRandomUserAgent } = useUserAgentManager({
+    onUserAgentChange: () => {}
+  });
+  
   const { getCurrentAccount } = useApp();
   const currentAccount = getCurrentAccount();
 
@@ -38,10 +44,13 @@ export const OptimizedWebView: React.FC<OptimizedWebViewProps> = ({ url, onProdu
     const cachedContent = getCacheItem(cacheKey);
     
     if (cachedContent) {
-      // 使用缓存内容
       console.log(`使用緩存: ${cacheKey}`);
-      // 这里可以注入缓存内容到WebView
     }
+  };
+
+  // 获取当前 User Agent
+  const getCurrentUserAgentString = () => {
+    return getCurrentUserAgent() || getRandomUserAgent();
   };
 
   // 记录加载时间
@@ -101,6 +110,13 @@ export const OptimizedWebView: React.FC<OptimizedWebViewProps> = ({ url, onProdu
         onNavigationStateChange={handleNavigationStateChange}
         onMessage={handleMessage}
         injectedJavaScript={`
+          // 修改 User Agent
+          Object.defineProperty(navigator, 'userAgent', {
+            get: function() {
+              return '${getCurrentUserAgentString()}';
+            }
+          });
+          
           // 注入 JavaScript 以便與 React Native 通信
           window.ReactNativeWebView.postMessage(
             JSON.stringify({ 

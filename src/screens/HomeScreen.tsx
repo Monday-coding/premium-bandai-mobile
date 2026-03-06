@@ -13,6 +13,7 @@ import { ProductSelector } from '../components/ProductSelector';
 import { AccountSelector } from '../components/AccountSelector';
 import { NotificationPanel } from '../components/NotificationPanel';
 import { ThemeSelector } from '../components/ThemeSelector';
+import { UserAgentSelector } from '../components/UserAgentSelector';
 import { useApp } from '../AppContext';
 import { MaterialIcons } from 'react-native-vector-icons/MaterialIcons';
 
@@ -22,6 +23,7 @@ export const HomeScreen: React.FC = () => {
   const [showNotificationPanel, setShowNotificationPanel] = useState(false);
   const [showPerformanceReport, setShowPerformanceReport] = useState(false);
   const [showThemeSelector, setShowThemeSelector] = useState(false);
+  const [showUserAgentSelector, setShowUserAgentSelector] = useState(false);
   const { 
     addToCart, 
     selectProduct, 
@@ -36,7 +38,10 @@ export const HomeScreen: React.FC = () => {
     getCacheStats,
     switchTheme,
     getAllThemes,
-    getCurrentTheme
+    getCurrentTheme,
+    switchUserAgent,
+    getAllUserAgents,
+    getCurrentUserAgent
   } = useApp();
 
   // 记录应用加载时间
@@ -109,6 +114,10 @@ export const HomeScreen: React.FC = () => {
     setShowThemeSelector(true);
   };
 
+  const handleUserAgentSelection = () => {
+    setShowUserAgentSelector(true);
+  };
+
   const handleClearPerformanceData = () => {
     clearPerformanceData();
     showNotification(
@@ -121,6 +130,8 @@ export const HomeScreen: React.FC = () => {
   const cacheStats = getCacheStats();
   const currentTheme = getCurrentTheme();
   const themes = getAllThemes();
+  const userAgents = getAllUserAgents();
+  const currentAgent = getCurrentUserAgent();
 
   return (
     <View style={[styles.container, { backgroundColor: currentTheme?.colors.background || '#F5F5F5' }]}>
@@ -163,6 +174,17 @@ export const HomeScreen: React.FC = () => {
             {themes.length > 0 && (
               <View style={styles.themeBadge}>
                 <Text style={styles.themeBadgeText}>{themes.length}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.userAgentButton}
+            onPress={handleUserAgentSelection}
+          >
+            <MaterialIcons name="vpn-key" size={24} color="white" />
+            {userAgents.length > 0 && (
+              <View style={styles.userAgentBadge}>
+                <Text style={styles.userAgentBadgeText}>{userAgents.length}</Text>
               </View>
             )}
           </TouchableOpacity>
@@ -275,6 +297,19 @@ export const HomeScreen: React.FC = () => {
           );
         }}
       />
+
+      <UserAgentSelector
+        visible={showUserAgentSelector}
+        onClose={() => setShowUserAgentSelector(false)}
+        onUserAgentSelect={(userAgent) => {
+          setShowUserAgentSelector(false);
+          showNotification(
+            'User Agent 切換',
+            `已切換 User Agent`,
+            'info'
+          );
+        }}
+      />
     </View>
   );
 };
@@ -310,6 +345,12 @@ const styles = StyleSheet.create({
     position: 'relative'
   },
   themeButton: {
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    padding: 10,
+    borderRadius: 20,
+    position: 'relative'
+  },
+  userAgentButton: {
     backgroundColor: 'rgba(255, 255, 255, 0.2)',
     padding: 10,
     borderRadius: 20,
@@ -351,6 +392,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 5
   },
+  userAgentBadge: {
+    position: 'absolute',
+    top: -5,
+    right: -5,
+    backgroundColor: '#2196F3',
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 5
+  },
   notificationBadgeText: {
     fontSize: 12,
     fontWeight: 'bold',
@@ -362,6 +415,11 @@ const styles = StyleSheet.create({
     color: 'white'
   },
   themeBadgeText: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: 'white'
+  },
+  userAgentBadgeText: {
     fontSize: 12,
     fontWeight: 'bold',
     color: 'white'
